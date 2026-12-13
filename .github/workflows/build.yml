@@ -24,33 +24,44 @@ jobs:
           java-version: "17"
 
       - name: Android SDK
-        uses: android-actions/setup-android@v4
-        with:
-          accept-android-sdk-licenses: "true"
-          log-accepted-android-sdk-licenses: "false"
+        uses: android-actions/setup-android@v3
+
+      - name: Accept SDK licenses
+        run: yes | sdkmanager --licenses || true
 
       - name: Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.13"
 
-      - name: Extract project
+      - name: Find and extract project
         shell: bash
         run: |
-          if [ -f ZeroAPI-VPN_Source.zip ]; then
-            ARCHIVE=ZeroAPI-VPN_Source.zip
-          elif [ -f ZeroAPI-VPN_GitHub_Actions_Project.zip ]; then
-            ARCHIVE=ZeroAPI-VPN_GitHub_Actions_Project.zip
-          else
-            echo "Project ZIP not found"
+          echo "Files in repository:"
+          find . -maxdepth 4 -type f
+
+          ARCHIVE=$(find . -type f -iname "*.zip" \
+            ! -path "./.git/*" | head -n 1)
+
+          if [ -z "$ARCHIVE" ]; then
+            echo "ERROR: ZIP archive not found"
             exit 1
           fi
+
+          echo "Found archive: $ARCHIVE"
+          mkdir extracted
           unzip -o "$ARCHIVE" -d extracted
-          if [ -d extracted/LOKEII_VPN_Android ]; then
-            cp -a extracted/LOKEII_VPN_Android/. .
-          else
-            cp -a extracted/. .
+
+          PROJECT=$(find extracted -name settings.gradle.kts \
+            -o -name settings.gradle | head -n 1)
+
+          if [ -z "$PROJECT" ]; then
+            echo "ERROR: Android project not found inside ZIP"
+            exit 1
           fi
+
+          PROJECT_DIR=$(dirname "$PROJECT")
+          cp -a "$PROJECT_DIR"/. .
 
       - name: Build APK
         run: gradle --no-daemon :app:assembleDebug
@@ -61,4 +72,3 @@ jobs:
           name: ZeroAPI-VPN-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-
